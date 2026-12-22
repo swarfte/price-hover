@@ -7,12 +7,11 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import xyz.izadi.exploratu.currencies.data.api.ExchangeRatesAPI
 import xyz.izadi.exploratu.currencies.data.models.Currencies
+import xyz.izadi.exploratu.currencies.data.models.OfflineRates
 import xyz.izadi.exploratu.di.ApplicationScope
 import xyz.izadi.exploratu.di.IoDispatcher
 import java.util.Currency
@@ -23,8 +22,7 @@ class RatesRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @ApplicationScope private val scope: CoroutineScope,
-    private val ratesDatabase: RatesDatabase,
-    private val ratesAPI: ExchangeRatesAPI
+    private val ratesDatabase: RatesDatabase
 ) {
     private val jsonParser = Json {
         ignoreUnknownKeys = true
@@ -42,20 +40,18 @@ class RatesRepository @Inject constructor(
                         jsonParser.decodeFromString<Currencies>(this)
                     }
             }.getOrNull()?.let {
-                send(it)
+                // only the currencies the user can set a rate for
+                send(it.copy(currencies = it.currencies.filter { c ->
+                    OfflineRates.isSupported(c.code)
+                }))
             }
         }
     }.also {
         it.launchIn(scope)
     }
 
-    suspend fun syncRates() = withContext(ioDispatcher) {
-        val currentRates = getRates().firstOrNull()
-        if (currentRates?.haveBeenRefreshedToday() != true) {
-            runCatching { ratesAPI.getLatestRates() }.getOrNull()?.let {
-                ratesDatabase.ratesDao().insertRates(it)
-            }
-        }
+    suspend fun saveRates(cnyPerMop: Float, twdPerMop: Float) = withContext(ioDispatcher) {
+        ratesDatabase.ratesDao().insertRates(OfflineRates.toRates(cnyPerMop, twdPerMop))
     }
 
     fun getRates() = ratesDatabase.ratesDao().getLatestRates()

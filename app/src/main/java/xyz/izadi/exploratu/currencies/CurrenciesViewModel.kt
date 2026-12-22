@@ -48,8 +48,8 @@ class CurrenciesViewModel @Inject constructor(
 
     val rates = ratesRepository.getRates()
 
-    fun syncRates() = viewModelScope.launch {
-        ratesRepository.syncRates()
+    fun saveRates(cnyPerMop: Float, twdPerMop: Float) = viewModelScope.launch {
+        ratesRepository.saveRates(cnyPerMop, twdPerMop)
     }
 
     fun loadAd() {

@@ -1,9 +1,6 @@
 package xyz.izadi.exploratu.currencies
 
 import android.content.Context
-import android.net.ConnectivityManager
-import android.net.Network
-import android.net.NetworkRequest
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -21,6 +18,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import xyz.izadi.exploratu.R
 import xyz.izadi.exploratu.currencies.data.models.Currencies
+import xyz.izadi.exploratu.currencies.data.models.OfflineRates
 import xyz.izadi.exploratu.currencies.data.models.Rates
 import xyz.izadi.exploratu.currencies.others.Utils
 import xyz.izadi.exploratu.currencies.others.Utils.updateCurrencyViews
@@ -78,8 +76,6 @@ class CurrencyFragment : Fragment(), CurrenciesAdapter.Listener {
                 setPreferredCurrencies()
             }.launchIn(lifecycleScope)
         }
-
-        setUpNetworkChangeListener()
     }
 
     private fun FragmentCurrencyBinding.setInsetMargins() {
@@ -106,11 +102,6 @@ class CurrencyFragment : Fragment(), CurrenciesAdapter.Listener {
         _binding = null
     }
 
-    override fun onResume() {
-        super.onResume()
-        vm.syncRates()
-    }
-
     private fun FragmentCurrencyBinding.setUpToolTips() {
         TooltipCompat.setTooltipText(llCurrency1, getString(R.string.tt_currency_1))
         TooltipCompat.setTooltipText(llCurrency2, getString(R.string.tt_currency_2))
@@ -122,10 +113,13 @@ class CurrencyFragment : Fragment(), CurrenciesAdapter.Listener {
 
     private fun FragmentCurrencyBinding.setPreferredCurrencies() {
         // read preferences to load
-        val sharedPref = activity?.getPreferences(Context.MODE_PRIVATE)
-        activeCurCodes.add(sharedPref?.getString("currency_code_0", "EUR") ?: return)
-        activeCurCodes.add(sharedPref.getString("currency_code_1", "USD") ?: return)
-        activeCurCodes.add(sharedPref.getString("currency_code_2", "JPY") ?: return)
+        val sharedPref = activity?.getPreferences(Context.MODE_PRIVATE) ?: return
+        activeCurCodes.clear()
+        DEFAULT_SLOT_CODES.forEachIndexed { index, default ->
+            // a currency without a user rate can't be converted, so it falls back
+            val stored = sharedPref.getString("currency_code_$index", default)
+            activeCurCodes.add(OfflineRates.supportedOrDefault(stored, default))
+        }
 
         // load them
         loadCurrencyTo(activeCurCodes[0], 0)
@@ -196,18 +190,6 @@ class CurrencyFragment : Fragment(), CurrenciesAdapter.Listener {
             loadCurrencyTo(code, selectingCurrencyIndex)
             calculateConversions()
         }
-    }
-
-    private fun setUpNetworkChangeListener() {
-        val connectivityManager =
-            context?.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        connectivityManager.registerNetworkCallback(
-            NetworkRequest.Builder().build(),
-            object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: Network) {
-                    vm.syncRates()
-                }
-            })
     }
 
     private fun FragmentCurrencyBinding.setUpAmountListeners() {
@@ -466,5 +448,9 @@ class CurrencyFragment : Fragment(), CurrenciesAdapter.Listener {
 
     private fun getAmountFloat(): Float {
         return activeCurrencyAmount.replace(",", "").toFloat()
+    }
+
+    companion object {
+        private val DEFAULT_SLOT_CODES = listOf("MOP", "CNY", "TWD")
     }
 }

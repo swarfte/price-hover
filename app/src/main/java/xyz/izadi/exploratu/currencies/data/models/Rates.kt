@@ -1,6 +1,5 @@
 package xyz.izadi.exploratu.currencies.data.models
 
-import android.text.format.DateUtils
 import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.PrimaryKey
@@ -21,7 +20,7 @@ data class Rates(
     val rates: Exchanges?
 ) {
     fun convert(quantity: Float, from: String, to: String): String = rates?.let {
-        // from --> euro --> to
+        // from --> base currency --> to
         val fromRate = it.getRate(from) ?: return ""
         val toRate = it.getRate(to) ?: return ""
         val conversion: Float = (quantity / fromRate) * toRate
@@ -30,11 +29,9 @@ data class Rates(
     } ?: ""
 
     fun convertFloat(quantity: Float, from: String, to: String): Float = rates?.let {
-        // from --> euro --> to
+        // from --> base currency --> to
         val fromRate = it.getRate(from) ?: return 1.0f
         val toRate = it.getRate(to) ?: return 1.0f
         (quantity / fromRate) * toRate
     } ?: 1.0f
-
-    fun haveBeenRefreshedToday() = date?.time?.let { DateUtils.isToday(it) } == true
 }

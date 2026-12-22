@@ -36,6 +36,11 @@
         <item name="shapeAppearanceOverlay">?shapeAppearanceLargeComponent</item>
     </style>
 
+    <!-- Bottom sheet with text input: keeps the sheet above the keyboard -->
+    <style name="ThemeOverlay.MyTheme.BottomSheetDialog.Input" parent="ThemeOverlay.MyTheme.BottomSheetDialog">
+        <item name="android:windowSoftInputMode">adjustResize</item>
+    </style>
+
     <!--Navigation Drawer-->
     <style name="Widget.MyTheme.NavigationView" parent="Widget.MaterialComponents.NavigationView">
         <item name="itemTextAppearance">?textAppearanceBody2</item>

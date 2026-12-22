@@ -28,6 +28,13 @@
     <string name="select_currency">Select Currency</string>
     <string name="currency_query_hint">JPY, Yen, ¥, Japan…</string>
 
+    <!-- Exchange rates -->
+    <string name="exchange_rates_title">Exchange rates</string>
+    <string name="exchange_rates_base_hint">1 MOP equals</string>
+    <string name="exchange_rate_invalid">Must be over 0</string>
+    <string name="exchange_rates_reset">Reset to defaults</string>
+    <string name="exchange_rates_save">Save</string>
+
     <!--  AR MODE  -->
     <string name="tt_go_to_list">Manual Conversion</string>
     <string name="tt_flash_toggle">Toggle Flashlight</string>

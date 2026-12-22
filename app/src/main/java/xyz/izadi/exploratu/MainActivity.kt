@@ -11,6 +11,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import dagger.hilt.android.AndroidEntryPoint
 import xyz.izadi.exploratu.currencies.CurrenciesViewModel
 import xyz.izadi.exploratu.currencies.CurrencyFragment
+import xyz.izadi.exploratu.currencies.ExchangeRatesDialogFragment
 import xyz.izadi.exploratu.currencies.OcrCaptureActivity
 import xyz.izadi.exploratu.databinding.ActivityMainBinding
 
@@ -59,6 +60,13 @@ class MainActivity : AppCompatActivity() {
             android.R.id.home -> {
                 val bottomNavDrawerFragment = BottomNavigationDrawerFragment()
                 bottomNavDrawerFragment.show(supportFragmentManager, bottomNavDrawerFragment.tag)
+            }
+            R.id.navigation_settings -> {
+                val exchangeRatesDialogFragment = ExchangeRatesDialogFragment()
+                exchangeRatesDialogFragment.show(
+                    supportFragmentManager,
+                    exchangeRatesDialogFragment.tag
+                )
             }
         }
         return true

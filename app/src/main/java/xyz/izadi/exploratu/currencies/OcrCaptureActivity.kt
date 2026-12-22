@@ -8,9 +8,6 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.net.ConnectivityManager
-import android.net.Network
-import android.net.NetworkRequest
 import android.os.Bundle
 import android.util.Log
 import android.view.ScaleGestureDetector
@@ -40,6 +37,7 @@ import xyz.izadi.exploratu.R
 import xyz.izadi.exploratu.currencies.camera.OcrAnalyzer
 import xyz.izadi.exploratu.currencies.camera.OcrGraphic
 import xyz.izadi.exploratu.currencies.data.models.Currencies
+import xyz.izadi.exploratu.currencies.data.models.OfflineRates
 import xyz.izadi.exploratu.currencies.data.models.Rates
 import xyz.izadi.exploratu.currencies.others.Utils
 import xyz.izadi.exploratu.currencies.others.loadFlag
@@ -112,7 +110,6 @@ class OcrCaptureActivity :
             setPreferredCurrencies()
             setUpOptionsListeners()
             setUpCurrencySelectorListeners()
-            setUpNetworkChangeListener()
             setUpToolTips()
 
             vm.rates.onEach {
@@ -171,18 +168,18 @@ class OcrCaptureActivity :
         // read preferences to load
         val fromKey = "currency_code_from"
         val toKey = "currency_code_to"
-        val defaultFromCurrencyCode = vm.detectedCurrency ?: "EUR"
-        val defaultToCurrencyCode = vm.localeCurrency ?: "USD"
+        // a currency without a user rate can't be converted, so it falls back
+        val defaultFromCurrencyCode = OfflineRates.supportedOrDefault(vm.detectedCurrency, "MOP")
+        val defaultToCurrencyCode = OfflineRates.supportedOrDefault(vm.localeCurrency, "CNY")
 
-        (sharedPref.getString(fromKey, defaultFromCurrencyCode) ?: defaultFromCurrencyCode).let {
-            activeCurCodes.add(it)
-            loadCurrencyTo(it, 0)
-        }
-
-        (sharedPref.getString(toKey, defaultToCurrencyCode) ?: defaultToCurrencyCode).let {
-            activeCurCodes.add(it)
-            loadCurrencyTo(it, 1)
-        }
+        activeCurCodes.clear()
+        val fromCode = sharedPref.getString(fromKey, defaultFromCurrencyCode)
+        val toCode = sharedPref.getString(toKey, defaultToCurrencyCode)
+        // both are needed before loading: the conversion reads the other currency
+        activeCurCodes.add(OfflineRates.supportedOrDefault(fromCode, defaultFromCurrencyCode))
+        activeCurCodes.add(OfflineRates.supportedOrDefault(toCode, defaultToCurrencyCode))
+        loadCurrencyTo(activeCurCodes[0], 0)
+        loadCurrencyTo(activeCurCodes[1], 1)
     }
 
     private fun OcrCaptureBinding.loadCurrencyTo(code: String, listPos: Int) {
@@ -230,18 +227,6 @@ class OcrCaptureActivity :
         calculateConversions()
     }
 
-    private fun setUpNetworkChangeListener() {
-        val connectivityManager =
-            applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        connectivityManager.registerNetworkCallback(
-            NetworkRequest.Builder().build(),
-            object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: Network) {
-                    lazy { vm.syncRates() }
-                }
-            })
-    }
-
     private fun calculateConversions() {
         // Get conversions rates an calculate rates
         if (activeCurrencyIndex != -1) {
@@ -263,8 +248,9 @@ class OcrCaptureActivity :
     }
 
     private fun locateFromCurrency() {
-        val fromCode = vm.detectedCurrency
-        activeCurCodes[0] = fromCode ?: activeCurCodes[0]
+        // the detected currency is of no use without a user rate
+        val fromCode = vm.detectedCurrency?.takeIf(OfflineRates::isSupported) ?: return
+        activeCurCodes[0] = fromCode
         binding.loadCurrencyTo(activeCurCodes[0], 0)
     }
 
@@ -379,10 +365,7 @@ class OcrCaptureActivity :
     override fun onResume() {
         super.onResume()
 
-        vm.apply {
-            syncRates()
-            loadAd()
-        }
+        vm.loadAd()
 
         // Make sure that all permissions are still present, since the
         // user could have removed them while the app was in paused state.
