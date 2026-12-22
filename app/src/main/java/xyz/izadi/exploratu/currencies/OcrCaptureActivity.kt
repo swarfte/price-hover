@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.util.Log
 import android.view.ScaleGestureDetector
@@ -35,11 +34,10 @@ import kotlinx.coroutines.flow.onEach
 import xyz.izadi.exploratu.MainActivity
 import xyz.izadi.exploratu.R
 import xyz.izadi.exploratu.currencies.camera.OcrAnalyzer
-import xyz.izadi.exploratu.currencies.camera.OcrGraphic
+import xyz.izadi.exploratu.currencies.camera.PriceLabel
 import xyz.izadi.exploratu.currencies.data.models.Currencies
 import xyz.izadi.exploratu.currencies.data.models.OfflineRates
 import xyz.izadi.exploratu.currencies.data.models.Rates
-import xyz.izadi.exploratu.currencies.others.Utils
 import xyz.izadi.exploratu.currencies.others.loadFlag
 import xyz.izadi.exploratu.currencies.ui.rv.CurrenciesAdapter
 import xyz.izadi.exploratu.databinding.OcrCaptureBinding
@@ -105,6 +103,14 @@ class OcrCaptureActivity :
 
             cameraFab.setOnClickListener {
                 startPreviewPause(!isPreviewPaused)
+            }
+
+            // every label shows the converted amount, in the currency picked below
+            graphicOverlay.priceText = { amount ->
+                PriceLabel.text(
+                    amount,
+                    sharedPref.getFloat("currency_conversion_rate_AR", 1f)
+                )
             }
 
             setPreferredCurrencies()
@@ -244,6 +250,8 @@ class OcrCaptureActivity :
                 putFloat("currency_conversion_rate_AR", rateIndex)
                 apply()
             }
+            // the labels read the rate when they are drawn
+            binding.graphicOverlay.invalidate()
         }
     }
 
@@ -296,41 +304,12 @@ class OcrCaptureActivity :
             // Attach the previewView's surface provider to preview use case
             preview.setSurfaceProvider(previewView.surfaceProvider)
 
-            // Build the image analysis use case and instantiate our analyzer
-            val isDarkMode = Utils.isDarkTheme(this@OcrCaptureActivity)
-            val icon = BitmapFactory.decodeStream(
-                if (isDarkMode) {
-                    assets.open("priceTag_material_dark.png")
-                } else {
-                    assets.open("priceTag_material.png")
-                }
-            )
-            graphicOverlay.apply {
-                setCameraFacing(CameraSelector.LENS_FACING_BACK)
-                clear()
-            }
+            graphicOverlay.clear()
             // ImageAnalysis
             val imageAnalyzer = ImageAnalysis.Builder()
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                 .build().apply {
-                    setAnalyzer(
-                        cameraExecutor,
-                        OcrAnalyzer(applicationContext, graphicOverlay) { price, bufferSize ->
-                            run {
-                                val graphic =
-                                    OcrGraphic(
-                                        graphicOverlay,
-                                        price.boundingBox,
-                                        price.amount,
-                                        icon,
-                                        sharedPref,
-                                        isDarkMode,
-                                        bufferSize
-                                    )
-                                // Toast.makeText(applicationContext, word.text, Toast.LENGTH_SHORT).show()
-                                graphicOverlay.add(graphic)
-                            }
-                        })
+                    setAnalyzer(cameraExecutor, OcrAnalyzer(applicationContext, graphicOverlay))
                 }
 
             try {
@@ -344,6 +323,11 @@ class OcrCaptureActivity :
                 )
 
                 setUpPinchToZoom()
+
+                // zooming only enlarges the preview, not the frames the prices are read from
+                camera?.cameraInfo?.zoomState?.observe(this@OcrCaptureActivity) {
+                    graphicOverlay.setZoom(it.zoomRatio)
+                }
 
                 // set up live data for camera info
                 isFlashOn = camera?.cameraInfo?.torchState ?: liveData { TorchState.OFF }

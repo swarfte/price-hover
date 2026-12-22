@@ -1077,7 +1077,7 @@
     {
       "name": "Pataca",
       "code": "MOP",
-      "sign": "P",
+      "sign": "MOP$",
       "defaultValue": 8.228541,
       "countries": [
         "Macau",
@@ -1381,7 +1381,7 @@
     {
       "name": "New Taiwan Dollar",
       "code": "TWD",
-      "sign": "$",
+      "sign": "NT$",
       "defaultValue": 30.335227,
       "countries": [
         "Taiwan",

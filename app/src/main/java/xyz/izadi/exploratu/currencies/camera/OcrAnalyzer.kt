@@ -2,8 +2,6 @@ package xyz.izadi.exploratu.currencies.camera
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Rect
-import android.util.Size
 import android.widget.Toast
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
@@ -12,46 +10,43 @@ import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 
-/** Helper type alias used for analysis use case callbacks */
-typealias OCRListener = (price: Price, bufferSize: Size) -> Unit
-
-data class Price(
-    val amount: Double,
-    val boundingBox: Rect
-)
-
+/** Reads the prices of the camera frames and shows them on the [overlay] */
 class OcrAnalyzer(
     private val context: Context,
-    private val overlay: GraphicOverlay<GraphicOverlay.Graphic>,
-    listener: OCRListener? = null
+    private val overlay: GraphicOverlay
 ) : ImageAnalysis.Analyzer {
     private var mToast: Toast? = null
-    private val mListeners = mutableListOf<OCRListener>().apply { listener?.let { add(it) } }
     private val detector = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    private val tracker = PriceTracker()
+    private var lastLookedAtMs = 0L
 
     @SuppressLint("UnsafeExperimentalUsageError")
     override fun analyze(imageProxy: ImageProxy) {
-        // If there are no listeners attached, we don't need to perform analysis
-        if (mListeners.isEmpty()) {
+        // a frame is looked at twice a second: more often and the labels keep changing
+        val lookedAtMs = System.currentTimeMillis()
+        if (lookedAtMs - lastLookedAtMs < LOOK_EVERY_MS) {
             imageProxy.close()
             return
         }
+        lastLookedAtMs = lookedAtMs
 
         val mediaImage = imageProxy.image
         if (mediaImage != null) {
-            val image = InputImage.fromMediaImage(
-                mediaImage,
-                imageProxy.imageInfo.rotationDegrees
-            )
+            val rotationDegrees = imageProxy.imageInfo.rotationDegrees
+            val image = InputImage.fromMediaImage(mediaImage, rotationDegrees)
+            // places are given in the frame turned upright, the way the screen shows it
+            val sideways = rotationDegrees % 180 == 90
+            val frameWidth = if (sideways) mediaImage.height else mediaImage.width
+            val frameHeight = if (sideways) mediaImage.width else mediaImage.height
             detector.process(image)
-                .addOnSuccessListener { text ->
-                    overlay.clearOld()
-                    // Task completed successfully
-                    // Logic
-                    detectNumbers(
-                        text.textBlocks,
-                        Size(mediaImage.width, mediaImage.height)
+                .addOnSuccessListener { result ->
+                    overlay.setFrameSize(frameWidth, frameHeight)
+                    val shown = tracker.update(
+                        readPrices(result.textBlocks),
+                        frameWidth.toFloat(),
+                        System.currentTimeMillis()
                     )
+                    overlay.showPrices(shown)
                     // Close img for next use
                     imageProxy.close()
                 }
@@ -63,6 +58,8 @@ class OcrAnalyzer(
                     // Close img for next use
                     imageProxy.close()
                 }
+        } else {
+            imageProxy.close()
         }
     }
 
@@ -74,52 +71,27 @@ class OcrAnalyzer(
         }
     }
 
-    private fun detectNumbers(items: List<Text.TextBlock>, bufferSize: Size) {
-        for (i in items.indices) {
-            val item = items[i]
-            val lines = item.lines
-            for (line in lines) {
-                if (line != null) {
-                    val words = line.elements
-                    for (word in words) {
-                        if (word != null) {
-                            word.text.number?.takeIf { it > 0.0 }?.let { amount ->
-                                word.boundingBox?.let { rect ->
-                                    val extracted = Price(
-                                        amount = amount,
-                                        boundingBox = rect,
-                                    )
-                                    // Call all listeners with new value
-                                    mListeners.forEach { it(extracted, bufferSize) }
-                                }
-                            }
-                        }
-                    }
+    private fun readPrices(blocks: List<Text.TextBlock>): List<Price> = buildList {
+        for (block in blocks) {
+            for (line in block.lines) {
+                for (element in line.elements) {
+                    val amount = PriceParser.amount(element.text) ?: continue
+                    val box = element.boundingBox ?: continue
+                    add(
+                        Price(
+                            amount = amount,
+                            box = Box(
+                                box.left.toFloat(), box.top.toFloat(),
+                                box.right.toFloat(), box.bottom.toFloat()
+                            )
+                        )
+                    )
                 }
             }
         }
     }
 
-    // Extracts numbers from the passed string, returns null if there aren't
-    private val String.number: Double?
-        get() {
-            // select everything except numbers with commas/dots
-            val regexNotNumbersCommaDot = Regex("([^0-9.,]+[.,])")
-            //remove irrelevant chars
-            val onlyNumbers = replace(regexNotNumbersCommaDot, "")
-            // select numbers with decimals
-            val dottedPriceRegex = Regex("\\d+([.,])\\d{1,4}")
-            var value = dottedPriceRegex.find(onlyNumbers)?.value
-            return if (value != null) {
-                value = value.replace(',', '.')
-                val valueParts = value.split(".")
-                // if more than two decimals --> is not decimal, is 1.000s
-                if (valueParts.size > 1 && valueParts[1].length > 2) {
-                    value = valueParts[0] + valueParts[1]
-                }
-                value
-            } else {
-                onlyNumbers
-            }.toDoubleOrNull()
-        }
+    private companion object {
+        const val LOOK_EVERY_MS = 500L
+    }
 }

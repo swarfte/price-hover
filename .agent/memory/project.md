@@ -50,11 +50,47 @@ Components 2 (material 1.12.0), Hilt + KSP, Room, Groovy DSL Gradle without a ve
   install upgraded from the old online build keeps its last downloaded rates until the user
   presses Save in the Exchange rates sheet).
 
+## Camera overlay (rewritten 2026-12-23 after the user called it unusable)
+
+The user's complaints were: labels jumped around ("亂飛"), looked inaccurate, an unexplained
+"P" in front of every number, and labels drawn beside/over the prices instead of above them.
+Everything lives in `currencies/camera/` and is pure Kotlin except the drawing:
+
+- `OcrAnalyzer` → `PriceParser` (which text is a price) → `PriceTracker` (follows prices
+  across frames) → `GraphicOverlay.showPrices` → `LabelPlacer` (where each label goes) →
+  `LabelStyle` (how it looks).
+- **Track by position, never by value**: the old code matched a new detection to an existing
+  label by its number, so repeated shelf prices ("168" three times) shared one label that
+  jumped between them. `PriceTracker`: a price shows after 2 frames, a different value needs
+  2 consecutive frames to replace it, it stays 600 ms after it stops being read, positions are
+  followed halfway per frame.
+- **Coordinates**: ML Kit boxes are in the *upright* frame (buffer w/h swapped for 90°/270°).
+  `PreviewView` uses FILL_CENTER (scale up, crop the sides), so `FillCenterTransform` does the
+  same; the old code stretched the frame to the view, which drifted. Pinch-zoom only zooms the
+  preview, **not** the analysis frames, so the zoom ratio is observed and undone in the
+  transform.
+- **Labels**: drawn as a text-sized dark shape with a pointer, above the price (`LabelPlacer`:
+  below when above is off-screen or hides another price; slides sideways when both sides are
+  taken). The old `priceTag_material*.png` bitmaps were deleted.
+- `PriceLabel` text = sign + amount with at most 2 decimals (the old code rounded to 1).
+- `PriceParser` rejects numbers glued to a unit (500ml, 10%), single digits and > 7 digits, and
+  strips a currency prefix ($, NT$) which the old code silently dropped.
+- Preferences are still per Activity; `OcrGraphic` no longer reads them — the overlay gets a
+  `priceText` lambda from `OcrCaptureActivity`.
+- Known quirk: `Int.dp` in `others/Utils.kt` divides by the density instead of multiplying; it
+  is unused now, don't rely on it.
+- **On-device testing from the CLI**: installing an androidTest APK on the user's Realme phone
+  (RMX3700, Android 16) hangs waiting for a confirmation on the device, so
+  `connectedDebugAndroidTest` is not usable without the user. `installDebug` of the app itself
+  works. Android Studio deploys its own arm64-only APK (`TEST_ONLY` flag), which is not
+  byte-identical to `app/build/outputs/apk/debug/app-debug.apk`.
+
 ## Conventions and pitfalls
 
 - UI strings live only in `res/values/strings.xml` (English only, no locale folders); keys are
   snake_case with section comments. Flags are PNGs in `assets/flags/<CODE>.png`; currency
-  names/signs come from `assets/currencyInfo.json` (MOP "P", CNY "¥/元", TWD "$").
+  names/signs come from `assets/currencyInfo.json` (changed 2026-12-23 at the user's request:
+  MOP "MOP$", CNY "¥/元", TWD "NT$" — the old MOP sign "P" confused the user in the camera overlay).
 - Preferences are plain `activity.getPreferences(...)` (separate file per Activity):
   `CurrencyFragment` owns `currency_code_0|1|2`, `OcrCaptureActivity` owns
   `currency_code_from|to`, `currency_to_symbol` and `currency_conversion_rate_AR` (the last
