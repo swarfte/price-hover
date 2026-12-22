@@ -62,8 +62,12 @@ Everything lives in `currencies/camera/` and is pure Kotlin except the drawing:
 - **Track by position, never by value**: the old code matched a new detection to an existing
   label by its number, so repeated shelf prices ("168" three times) shared one label that
   jumped between them. `PriceTracker`: a price shows after 2 frames, a different value needs
-  2 consecutive frames to replace it, it stays 600 ms after it stops being read, positions are
-  followed halfway per frame.
+  2 consecutive frames to replace it, it stays 1500 ms after it stops being read (three
+  frames), positions are followed halfway per frame.
+- **Frame rate (user decision 2026-12-23)**: one frame is analyzed every 500 ms
+  (`OcrAnalyzer.LOOK_EVERY_MS`); at the natural rate the labels "kept flickering". Labels
+  glide to a new place over 400 ms (`OcrGraphic.MOVE_DURATION_MS`). If the interval changes,
+  change the keep-alive and the glide with it.
 - **Coordinates**: ML Kit boxes are in the *upright* frame (buffer w/h swapped for 90°/270°).
   `PreviewView` uses FILL_CENTER (scale up, crop the sides), so `FillCenterTransform` does the
   same; the old code stretched the frame to the view, which drifted. Pinch-zoom only zooms the
@@ -71,19 +75,33 @@ Everything lives in `currencies/camera/` and is pure Kotlin except the drawing:
   transform.
 - **Labels**: drawn as a text-sized dark shape with a pointer, above the price (`LabelPlacer`:
   below when above is off-screen or hides another price; slides sideways when both sides are
-  taken). The old `priceTag_material*.png` bitmaps were deleted.
-- `PriceLabel` text = sign + amount with at most 2 decimals (the old code rounded to 1).
+  taken). A price that is entirely outside the visible view (e.g. cropped away by zooming)
+  gets no label (`LabelPlacer.isOnScreen`). The old `priceTag_material*.png` bitmaps were
+  deleted.
+- `PriceLabel` text = the converted amount alone with at most 2 decimals (the old code rounded
+  to 1). The user explicitly does **not** want a currency sign in the camera labels
+  ("MOP$99" was rejected on 2026-12-23); the target currency is shown in the bottom bar.
 - `PriceParser` rejects numbers glued to a unit (500ml, 10%), single digits and > 7 digits, and
   strips a currency prefix ($, NT$) which the old code silently dropped.
 - Preferences are still per Activity; `OcrGraphic` no longer reads them — the overlay gets a
   `priceText` lambda from `OcrCaptureActivity`.
 - Known quirk: `Int.dp` in `others/Utils.kt` divides by the density instead of multiplying; it
   is unused now, don't rely on it.
-- **On-device testing from the CLI**: installing an androidTest APK on the user's Realme phone
-  (RMX3700, Android 16) hangs waiting for a confirmation on the device, so
-  `connectedDebugAndroidTest` is not usable without the user. `installDebug` of the app itself
-  works. Android Studio deploys its own arm64-only APK (`TEST_ONLY` flag), which is not
-  byte-identical to `app/build/outputs/apk/debug/app-debug.apk`.
+- **On-device testing from the CLI** (Realme RMX3700, Android 16): the first install of an
+  androidTest APK shows an OPlus "install guide" prompt that the user must confirm, otherwise
+  `connectedDebugAndroidTest` hangs for minutes and fails. Ask the user to watch for it; after
+  that, updates of `xyz.izadi.exploratu.test` install without a prompt. Use
+  `-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true` so the helper stays.
+- **Seeing the labels without a real shelf**: a temporary instrumented test that draws
+  `GraphicOverlay` onto a `Bitmap` over a synthetic shelf and logs the PNG as base64 chunks
+  (`Log.i` lines of 3000 chars) works well; decode from `adb logcat -d -s <tag>` right after
+  the run (the ring buffer evicts the chunks within minutes) and read the file under a new
+  name each time (the same path shows a cached picture). Build views with
+  `GraphicOverlay(context, null)`: a fake `AttributeSet` from `Xml.asAttributeSet` throws
+  `XmlPullAttributes cannot be cast to XmlBlock$Parser` on Android 16. The test is not kept in
+  the repo; `installDebug` of the app itself needs no prompt. Android Studio deploys its own
+  arm64-only APK (`TEST_ONLY` flag), which is not byte-identical to
+  `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Conventions and pitfalls
 

@@ -62,8 +62,9 @@ class PriceTrackerTest {
         frame(Price(398.0, at(100f, 100f)))
         frame(Price(398.0, at(100f, 100f)))
 
-        assertEquals(1, frame(afterMs = 300).size)
-        assertTrue(frame(afterMs = 400).isEmpty())
+        // a frame that misses it doesn't make it blink
+        assertEquals(1, frame(afterMs = 500).size)
+        assertTrue(frame(afterMs = 1100).isEmpty())
     }
 
     @Test

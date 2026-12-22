@@ -94,6 +94,19 @@ class LabelPlacerTest {
         assertEquals(100f - 6f - 20f, placements[1].box.top, 0f)
     }
 
+    @Test
+    fun onlyPricesThatAreOnTheViewGetALabel() {
+        val inside = Box(90f, 100f, 110f, 110f)
+        val cutByTheEdge = Box(390f, 100f, 410f, 110f)
+        val beyondTheRight = Box(400f, 100f, 420f, 110f)
+        val aboveTheView = Box(90f, -20f, 110f, -10f)
+
+        assertTrue(LabelPlacer.isOnScreen(inside, viewWidth, viewHeight))
+        assertTrue(LabelPlacer.isOnScreen(cutByTheEdge, viewWidth, viewHeight))
+        assertFalse(LabelPlacer.isOnScreen(beyondTheRight, viewWidth, viewHeight))
+        assertFalse(LabelPlacer.isOnScreen(aboveTheView, viewWidth, viewHeight))
+    }
+
     private fun place(vararg prices: Pair<Box, LabelSize>) = LabelPlacer.place(
         prices.toList(), viewWidth, viewHeight, gap, margin, spacing = 2f, pointerRoom = 10f
     )

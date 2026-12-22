@@ -52,6 +52,10 @@ object LabelPlacer {
         return placements.map { requireNotNull(it) }
     }
 
+    /** Whether any part of [box] is inside a view of this size */
+    fun isOnScreen(box: Box, viewWidth: Float, viewHeight: Float) =
+        box.right > 0f && box.left < viewWidth && box.bottom > 0f && box.top < viewHeight
+
     private fun labelFor(
         price: Box,
         size: LabelSize,

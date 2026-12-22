@@ -192,12 +192,8 @@ class OcrCaptureActivity :
         // change global variable
         activeCurCodes[listPos] = code
 
-        // key values
-        val currencySymbolKey = "currency_to_symbol"
-
         // update tv
         val curr = currencies?.getCurrency(code) ?: return
-        val currSign = curr.sign.split("/").getOrNull(0)
         when (listPos) {
             0 -> {
                 ivCurrencyFromFlag.loadFlag(curr)
@@ -217,7 +213,6 @@ class OcrCaptureActivity :
                 getPreferences(Context.MODE_PRIVATE) ?: return
                 with(sharedPref.edit()) {
                     putString("currency_code_to", code)
-                    putString(currencySymbolKey, currSign)
                     apply()
                 }
 

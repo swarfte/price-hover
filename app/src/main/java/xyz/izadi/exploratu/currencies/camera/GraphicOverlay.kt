@@ -14,7 +14,7 @@ import android.view.View
  * the view by cutting off the sides of the frame, which is why frame coordinates are
  * placed with a [FillCenterTransform].
  */
-class GraphicOverlay(context: Context, attrs: AttributeSet) : View(context, attrs) {
+class GraphicOverlay(context: Context, attrs: AttributeSet?) : View(context, attrs) {
 
     /** Gives the text to show for a price: its converted amount with the currency sign */
     var priceText: ((Double) -> String)? = null
@@ -78,9 +78,14 @@ class GraphicOverlay(context: Context, attrs: AttributeSet) : View(context, attr
             }
         }
 
-        val texts = shown.map { text(it.amount) }
+        // a price that has moved off the screen takes its label with it
+        val onScreen = shown.filter {
+            LabelPlacer.isOnScreen(it.price, width.toFloat(), (height - paddingBottom).toFloat())
+        }
+
+        val texts = onScreen.map { text(it.amount) }
         val placements = LabelPlacer.place(
-            labels = shown.map { it.price }.zip(texts.map { style.sizeFor(it) }),
+            labels = onScreen.map { it.price }.zip(texts.map { style.sizeFor(it) }),
             viewWidth = width.toFloat(),
             // the bottom bar covers the bottom of the view
             viewHeight = (height - paddingBottom).toFloat(),
@@ -89,8 +94,8 @@ class GraphicOverlay(context: Context, attrs: AttributeSet) : View(context, attr
             spacing = style.spacing,
             pointerRoom = style.pointerRoom
         )
-        shown.indices.forEach {
-            style.draw(canvas, texts[it], shown[it].price, placements[it])
+        onScreen.indices.forEach {
+            style.draw(canvas, texts[it], onScreen[it].price, placements[it])
         }
 
         // keep drawing while a label is on its way to a new place
