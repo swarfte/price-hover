@@ -7,6 +7,10 @@ plugins {
     id "dagger.hilt.android.plugin"
 }
 
+// Signing key of release builds, given as environment variables by the release workflow
+// (.github/workflows/release.yml). Without it the release APK is left unsigned.
+def releaseKeystore = System.getenv("KEYSTORE_FILE")
+
 android {
     namespace "xyz.izadi.exploratu"
     compileSdk 34
@@ -16,7 +20,8 @@ android {
         minSdk 26
         targetSdk 34
         versionCode 18
-        versionName "1.3.0"
+        // the release workflow passes the name of the release, e.g. "2026.12.23 (build1)"
+        versionName project.findProperty("appVersionName") ?: "1.3.0"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -26,11 +31,24 @@ android {
         buildConfigField("String", "ADS_INTERSTITIAL", getProperty("exploratu.ads.interstitial"))
         buildConfigField("String", "ADS_UNITYGAMEID", getProperty("exploratu.ads.unityGameId"))
     }
+    signingConfigs {
+        release {
+            if (releaseKeystore) {
+                storeFile file(releaseKeystore)
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias System.getenv("KEY_ALIAS")
+                keyPassword System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (releaseKeystore) {
+                signingConfig signingConfigs.release
+            }
             ndk {
                 debugSymbolLevel 'FULL'
             }

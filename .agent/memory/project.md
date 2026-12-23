@@ -22,6 +22,42 @@ Components 2 (material 1.12.0), Hilt + KSP, Room, Groovy DSL Gradle without a ve
   `gradle.properties`, so no ad ever loads and `CurrenciesViewModel.showAd` just runs its
   continuation. That is expected, not a bug.
 
+## Release workflow (added 2026-12-23)
+
+- `.github/workflows/release.yml` runs on every push to `main`: `assembleRelease`, signed,
+  published with `gh release create` as tag `vYYYY.MM.DD-buildN`, title `YYYY.MM.DD (buildN)`
+  (naming requested by the user), APK `price-hover-YYYY.MM.DD-buildN.apk`. N is the number of
+  releases of that day plus one, counted through `gh api`; the date is taken in `Asia/Macau`
+  because the runner clock is UTC. `concurrency` keeps runs one at a time, so two quick pushes
+  get different numbers. The tag is created on the commit that was built (`--target`). It can
+  also be started by hand (`workflow_dispatch`).
+- `app/build.gradle` signs the release build only when `KEYSTORE_FILE` is set (with
+  `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`); without it the release APK stays unsigned
+  (`app-release-unsigned.apk`), as before. The workflow decodes the `KEYSTORE_BASE64`
+  repository secret into the runner temp dir and stops with a pointer to the README when it
+  is missing. `-PappVersionName="..."` sets `versionName` (local builds keep "1.3.0");
+  `versionCode` stays 18 on purpose, so sideloaded builds can replace each other either way.
+- Which keystore goes into the secrets is the user's choice (setup steps: README.md,
+  "Releases"). The Android Studio debug keystore (alias `androiddebugkey`, password
+  `android`) lets CI releases and Android Studio installs replace each other without
+  uninstalling; a keystore of its own needs one uninstall.
+- Runner facts (runner-images README, 2026-12-23): `ubuntu-latest` is 26.04 with JDK 25 as
+  the default, which Gradle 8.8 cannot run on, so the workflow installs Temurin 17 (also the
+  project's toolchain; builds the project, verified locally). Its Android SDK has build-tools
+  34.0.0 and android-34 preinstalled, so there is no SDK setup step.
+- `gradlew` is committed without the executable bit (mode 100644): on Linux call it as
+  `bash gradlew`.
+- Keystores: the debug keystore and `keytool`'s default (PKCS12) have one password;
+  `keytool -genkeypair` silently ignores a different `-keypass`, and signing then fails at
+  `packageRelease` with "Given final block not properly padded".
+- Testing a workflow from the CLI: no `gh`, `actionlint`, `shellcheck` or PyYAML on the
+  machine. `actionlint` can be downloaded into a temp dir (verify the published checksum);
+  its shellcheck rule stays off. The `run:` blocks can be extracted with awk and executed in
+  Git Bash with a stub `gh` on `PATH`, a throwaway keystore and `JAVA_HOME` = Adoptium JDK 17.
+  Git Bash does not resolve `TZ=Asia/Macau` (falls back to GMT); use `TZ=HKT-8` locally.
+- The fork had no workflows before 2026-12-23, and GitHub disables Actions on forks until the
+  owner enables them on the Actions tab.
+
 ## Exchange rates (user-confirmed decision, 2026-12-22)
 
 - The app is **offline only**. Rates are entered by the user; nothing is downloaded.
